@@ -46,6 +46,11 @@ protected:
     float beta;
 
     const struct Coefficients {
+        // Optional electric drive calibration at the reference pack voltage.
+        float fwdRefVoltage = 0;
+        float fwdRefRPM = 7000;
+        float fwdPowerAdvance = 0; // fractional power reduction per m/s at full drive
+
         // from last_letter skywalker_2013/aerodynamics.yaml
         // thanks to Georacer!
         float s = 0.45;
@@ -135,7 +140,17 @@ protected:
     float dragCoeff(float alpha) const;
     Vector3f getForce(float inputAileron, float inputElevator, float inputRudder) const;
     Vector3f getTorque(float inputAileron, float inputElevator, float inputRudder, float inputThrust, const Vector3f &force) const;
-    void calculate_forces(const struct sitl_input &input, Vector3f &rot_accel);
+
+    // Bound the fitted propeller and power curves at full reference drive.
+    float scaled_throttle(float throttle, float motor_scale) const
+    {
+        if (!is_positive(coefficient.fwdRefVoltage)) {
+            return throttle;
+        }
+        return constrain_float(throttle * motor_scale, -1.0f, 1.0f);
+    }
+
+    void calculate_forces(const struct sitl_input &input, Vector3f &rot_accel, float motor_scale = 1.0f);
 
 private:
     // json parsing helpers (TODO reduce code duplication)

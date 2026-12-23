@@ -193,6 +193,9 @@ void Plane::load_coeffs(const char *model_json)
     
     json_search vars[] = {
 #define COFF_FLOAT(s) { #s, &coefficient.s, VarType::FLOAT }
+        COFF_FLOAT(fwdRefVoltage),
+        COFF_FLOAT(fwdRefRPM),
+        COFF_FLOAT(fwdPowerAdvance),
         COFF_FLOAT(s),
         COFF_FLOAT(b),
         COFF_FLOAT(c),
@@ -438,7 +441,7 @@ Vector3f Plane::getForce(float inputAileron, float inputElevator, float inputRud
     return Vector3f(ax, ay, az);
 }
 
-void Plane::calculate_forces(const struct sitl_input &input, Vector3f &rot_accel)
+void Plane::calculate_forces(const struct sitl_input &input, Vector3f &rot_accel, float motor_scale)
 {
     float aileron  = filtered_servo_angle(input, 0);
     float elevator = filtered_servo_angle(input, 1);
@@ -493,7 +496,7 @@ void Plane::calculate_forces(const struct sitl_input &input, Vector3f &rot_accel
         throttle = filtered_servo_range(input, 2);
     }
     
-    float thrust     = throttle;
+    float thrust = scaled_throttle(throttle, motor_scale);
 
     battery_voltage = sitl->batt_voltage - 0.7*throttle;
     battery_current = (battery_voltage/sitl->batt_voltage)*50.0f*sq(throttle);
@@ -539,7 +542,7 @@ void Plane::calculate_forces(const struct sitl_input &input, Vector3f &rot_accel
     
     // simulate engine RPM
     motor_mask |= (1U<<2);
-    rpm[2] = thrust * 7000;
+    rpm[2] = thrust * coefficient.fwdRefRPM;
     
     // scale thrust to newtons
     if (!is_zero(thrust_kv) && thrust > 0) {

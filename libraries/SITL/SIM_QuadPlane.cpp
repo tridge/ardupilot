@@ -119,9 +119,20 @@ void QuadPlane::update(const struct sitl_input &input)
     // get wind vector setup
     update_wind(input);
 
+    // ESC duty times terminal voltage sets motor speed. Use the last
+    // battery update for both thrust and power to avoid an algebraic loop.
+    float motor_scale = 1.0f;
+    if (is_positive(coefficient.fwdRefVoltage) && !is_zero(thrust_scale)) {
+        motor_scale = battery.get_voltage() / coefficient.fwdRefVoltage;
+        if (motor_scale < 0.1f) {
+            // Depleted pack, as for the lift motors.
+            motor_scale = 0;
+        }
+    }
+
     // first plane forces
     Vector3f rot_accel;
-    calculate_forces(input, rot_accel);
+    calculate_forces(input, rot_accel, motor_scale);
 
     // now quad forces
     Vector3f quad_rot_accel;
@@ -148,7 +159,7 @@ void QuadPlane::update(const struct sitl_input &input)
       set fitted to a real aircraft.
      */
     float fwd_current = 0;
-    if (!is_zero(thrust_scale)) {
+    if (!is_zero(thrust_scale) && is_positive(motor_scale)) {
         // frames with thrust_scale 0 (firefly, tilt variants, cl84) have no
         // separate forward motor - servo 3 there is a lift motor, already
         // accounted for by the frame, so it must not be charged twice
@@ -159,7 +170,16 @@ void QuadPlane::update(const struct sitl_input &input)
             throttle = filtered_servo_range(input, 2);
         }
         const float fwd_exp = MAX(0.1f, sitl->fwd_thr_exp.get());
-        fwd_current = sitl->fwd_thr_A * powf(fabsf(throttle), fwd_exp) + sitl->fwd_i_fixed;
+        // With a reference voltage, the fitted curve gives amps at that
+        // voltage. Convert the resulting watts back to terminal current.
+        const float drive = fabsf(scaled_throttle(throttle, motor_scale));
+        float ref_current = sitl->fwd_thr_A * powf(drive, fwd_exp);
+        // A propeller unloads as advance ratio (airspeed / RPM) rises.
+        // At the same RPM a slow climb draws more power than fast cruise.
+        if (is_positive(coefficient.fwdPowerAdvance) && is_positive(drive)) {
+            ref_current *= MAX(0.0f, 1.0f - coefficient.fwdPowerAdvance * airspeed / drive);
+        }
+        fwd_current = (ref_current + sitl->fwd_i_fixed) / motor_scale;
     }
 
     /*
