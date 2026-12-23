@@ -144,7 +144,7 @@ void Battery::set_current(float current)
     }
     last_us = now;
     float delta_Ah = current * dt / 3600;
-    remaining_Ah -= delta_Ah;
+    remaining_Ah -= double(delta_Ah);
     remaining_Ah = MAX(0, remaining_Ah);
 
     float voltage_delta = current * resistance;
@@ -152,7 +152,7 @@ void Battery::set_current(float current)
     if (!is_positive(capacity_Ah)) {
         voltage = voltage_set;
     } else {
-        voltage = get_resting_voltage(100 * remaining_Ah / capacity_Ah) - voltage_delta;
+        voltage = get_resting_voltage(100 * float(remaining_Ah) / capacity_Ah) - voltage_delta;
     }
 
     voltage_filter.apply(voltage, dt);

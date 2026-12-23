@@ -33,6 +33,8 @@ public:
     float get_voltage(void) const;
     float get_capacity(void) const { return capacity_Ah; }
 
+    float get_remaining_Ah() const { return remaining_Ah; }
+
     // return battery temperature in Kelvin:
     float get_temperature(void) const { return temperature.kelvin; }
 
@@ -41,7 +43,8 @@ private:
     float resistance;
     float max_voltage;
     float voltage_set;
-    float remaining_Ah;
+    // A single physics step can consume less than one float ULP on a large pack.
+    double remaining_Ah;
     uint64_t last_us;
 
     struct {
