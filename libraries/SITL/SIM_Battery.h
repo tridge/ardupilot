@@ -26,6 +26,14 @@ class Battery {
 public:
     void setup(float _capacity_Ah, float _resistance, float _max_voltage);
 
+    // Optional discharge curve, in descending order from full to empty.
+    struct Point {
+        float voltage;
+        float soc_pct;
+    };
+    static constexpr uint8_t MAX_POINTS = 16;
+    bool set_discharge_curve(const Point *points, uint8_t count);
+
     void init_voltage(float voltage);
     void init_capacity(float capacity);
 
@@ -33,12 +41,16 @@ public:
     float get_voltage(void) const;
     float get_capacity(void) const { return capacity_Ah; }
 
+    // Open circuit voltage for a given remaining charge (percent).
+    float get_resting_voltage(float charge_pct) const;
     float get_remaining_Ah() const { return remaining_Ah; }
 
     // return battery temperature in Kelvin:
     float get_temperature(void) const { return temperature.kelvin; }
 
 private:
+    Point curve[MAX_POINTS];
+    uint8_t curve_size = 0;
     float capacity_Ah;
     float resistance;
     float max_voltage;
@@ -55,7 +67,6 @@ private:
     // 10Hz filter for battery voltage
     LowPassFilterFloat voltage_filter{10};
 
-    float get_resting_voltage(float charge_pct) const;
     void set_initial_SoC(float voltage);
 };
 }

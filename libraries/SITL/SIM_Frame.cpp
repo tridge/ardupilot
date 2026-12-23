@@ -551,6 +551,30 @@ void Frame::load_frame_params(const char *model_json)
         }
     }
 
+#if AP_SIM_ENABLED
+    // Optional [resting pack volts, remaining percent] pairs. The same
+    // curve must drive both discharge and starting voltage selection.
+    const auto &curve = obj->get("battCurve");
+    if (!curve.is<AP_JSON::null>()) {
+        Battery::Point points[Battery::MAX_POINTS];
+        if (!curve.is<AP_JSON::value::array>() || curve.contains(ARRAY_SIZE(points))) {
+            AP_HAL::panic("Invalid battCurve size");
+        }
+        const uint8_t count = curve.get<AP_JSON::value::array>().size();
+        for (uint8_t i = 0; i < count; i++) {
+            const auto &pair = curve.get(i);
+            if (!pair.is<AP_JSON::value::array>() || !pair.contains(1) || pair.contains(2)) {
+                AP_HAL::panic("Invalid battCurve point %u", unsigned(i));
+            }
+            parse_float(pair.get(0), "battCurve voltage", points[i].voltage);
+            parse_float(pair.get(1), "battCurve charge", points[i].soc_pct);
+        }
+        if (!battery->set_discharge_curve(points, count) || !is_equal(points[0].voltage, model.maxVoltage)) {
+            AP_HAL::panic("Invalid battCurve endpoints or ordering");
+        }
+    }
+#endif // AP_SIM_ENABLED
+
     delete obj;
 
     ::printf("Loaded model params from %s\n", model_json);

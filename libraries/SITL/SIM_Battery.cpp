@@ -23,10 +23,7 @@ using namespace SITL;
 /*
   state of charge table for a single cell battery.
  */
-static const struct {
-    float volt_per_cell;
-    float soc_pct;
-} soc_table[] = {
+static const Battery::Point default_curve[] = {
     { 4.173, 100 },
     { 4.112, 96.15 },
     { 4.085, 92.31 },
@@ -68,21 +65,41 @@ static const struct {
     { 0.01,  0.01},
     { 0.001, 0.001 }};
 
+bool Battery::set_discharge_curve(const Point *points, uint8_t count)
+{
+    if (points == nullptr || count < 2 || count > MAX_POINTS ||
+        !is_equal(points[0].soc_pct, 100.0f) || !is_zero(points[count-1].soc_pct)) {
+        return false;
+    }
+    for (uint8_t i = 0; i < count; i++) {
+        const auto &p = points[i];
+        if (!isfinite(p.voltage) || !isfinite(p.soc_pct) || !is_positive(p.voltage) ||
+            (i > 0 && (p.voltage >= points[i-1].voltage || p.soc_pct >= points[i-1].soc_pct))) {
+            return false;
+        }
+    }
+    memcpy(curve, points, count * sizeof(Point));
+    curve_size = count;
+    return true;
+}
+
 /*
   use table to get resting voltage from remaining capacity
  */
 float Battery::get_resting_voltage(float charge_pct) const
 {
-    const float max_cell_voltage = soc_table[0].volt_per_cell;
-    for (uint8_t i=1; i<ARRAY_SIZE(soc_table); i++) {
+    const auto *soc_table = curve_size ? curve : default_curve;
+    const uint8_t count = curve_size ? curve_size : ARRAY_SIZE(default_curve);
+    const float full_voltage = soc_table[0].voltage;
+    for (uint8_t i=1; i<count; i++) {
         if (charge_pct >= soc_table[i].soc_pct) {
             // linear interpolation between table rows
             float dv1 = charge_pct - soc_table[i].soc_pct;
             float dv2 = soc_table[i-1].soc_pct - soc_table[i].soc_pct;
-            float vpc1 = soc_table[i].volt_per_cell;
-            float vpc2 = soc_table[i-1].volt_per_cell;
-            float cell_volt = vpc1 + (dv1 / dv2) * (vpc2 - vpc1);
-            return (cell_volt / max_cell_voltage) * max_voltage;
+            float vpc1 = soc_table[i].voltage;
+            float vpc2 = soc_table[i-1].voltage;
+            float voltage_at_scale = vpc1 + (dv1 / dv2) * (vpc2 - vpc1);
+            return (voltage_at_scale / full_voltage) * max_voltage;
         }
     }
     // off the bottom of the table, return a small non-zero to prevent math errors
@@ -94,14 +111,16 @@ float Battery::get_resting_voltage(float charge_pct) const
  */
 void Battery::set_initial_SoC(float voltage)
 {
-    const float max_cell_voltage = soc_table[0].volt_per_cell;
-    float cell_volt = (voltage / max_voltage) * max_cell_voltage;
+    const auto *soc_table = curve_size ? curve : default_curve;
+    const uint8_t count = curve_size ? curve_size : ARRAY_SIZE(default_curve);
+    const float full_voltage = soc_table[0].voltage;
+    float voltage_at_scale = (voltage / max_voltage) * full_voltage;
 
-    for (uint8_t i=1; i<ARRAY_SIZE(soc_table); i++) {
-        if (cell_volt >= soc_table[i].volt_per_cell) {
+    for (uint8_t i=1; i<count; i++) {
+        if (voltage_at_scale >= soc_table[i].voltage) {
             // linear interpolation between table rows
-            float dv1 = cell_volt - soc_table[i].volt_per_cell;
-            float dv2 = soc_table[i-1].volt_per_cell - soc_table[i].volt_per_cell;
+            float dv1 = voltage_at_scale - soc_table[i].voltage;
+            float dv2 = soc_table[i-1].voltage - soc_table[i].voltage;
             float soc1 = soc_table[i].soc_pct;
             float soc2 = soc_table[i-1].soc_pct;
             float soc = soc1 + (dv1 / dv2) * (soc2 - soc1);
