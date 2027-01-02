@@ -690,7 +690,14 @@ void AP_Periph_FW::handle_act_command(CanardInstance* canard_instance, CanardRxT
             rcout_srv_PWM(c.actuator_id, c.command_value);
             valid_output = true;
             break;
+        default:
+            continue;
         }
+#if AP_SIM_ENABLED
+        if (c.actuator_id > 0 && c.actuator_id <= NUM_SERVO_CHANNELS) {
+            sim_actuator.mask |= 1U << (c.actuator_id - 1);
+        }
+#endif
     }
 
     if (valid_output) {

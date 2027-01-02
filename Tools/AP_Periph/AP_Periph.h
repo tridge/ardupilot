@@ -617,12 +617,13 @@ public:
     uint16_t pool_peak_percent();
     void set_rgb_led(uint8_t red, uint8_t green, uint8_t blue);
 
-#if AP_SIM_ENABLED
-    // update simulation of servos
-    void sim_update_actuator(uint8_t actuator_id);
+#if AP_SIM_ENABLED && AP_PERIPH_RC_OUT_ENABLED
+    void sim_send_actuator_status(uint32_t now_ms);
     struct {
         uint32_t mask;
+        uint32_t sampled_mask;
         uint32_t last_send_ms;
+        float position_rad[NUM_SERVO_CHANNELS];
     } sim_actuator;
 #endif
     

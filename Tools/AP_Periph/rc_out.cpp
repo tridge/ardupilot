@@ -120,9 +120,6 @@ void AP_Periph_FW::rcout_srv_unitless(uint8_t actuator_id, const float command_v
     actuator.mask |= SRV_Channels::get_output_channel_mask(function);
 
     rcout_has_new_data_to_update = true;
-#if AP_SIM_ENABLED
-    sim_update_actuator(actuator_id);
-#endif
 #endif
 }
 
@@ -136,9 +133,6 @@ void AP_Periph_FW::rcout_srv_PWM(uint8_t actuator_id, const float command_value)
     actuator.mask |= SRV_Channels::get_output_channel_mask(function);
 
     rcout_has_new_data_to_update = true;
-#if AP_SIM_ENABLED
-    sim_update_actuator(actuator_id);
-#endif
 #endif
 }
 
@@ -189,6 +183,15 @@ void AP_Periph_FW::rcout_update()
         actuator.mask = 0;
     }
 
+#if AP_SIM_ENABLED
+    if (has_servo_timed_out) {
+        sim_actuator.mask = 0;
+        sim_actuator.sampled_mask = 0;
+    } else if (sim_actuator.mask != 0) {
+        sim_send_actuator_status(now_ms);
+    }
+#endif
+
     if (!rcout_has_new_data_to_update) {
         return;
     }
@@ -211,18 +214,11 @@ void AP_Periph_FW::rcout_update()
 }
 
 #if AP_SIM_ENABLED
-/*
-  update simulation of servos, sending actuator status
-*/
-void AP_Periph_FW::sim_update_actuator(uint8_t actuator_id)
+// Report simulated shaft motion at 10 Hz, independently of the command rate.
+void AP_Periph_FW::sim_send_actuator_status(uint32_t now_ms)
 {
-    sim_actuator.mask |= 1U << (actuator_id - 1);
-
-    // send status at 10Hz
-    const uint32_t period_ms = 100;
-    const uint32_t now_ms = AP_HAL::millis();
-
-    if (now_ms - sim_actuator.last_send_ms < period_ms) {
+    const uint32_t dt_ms = now_ms - sim_actuator.last_send_ms;
+    if (dt_ms < 100) {
         return;
     }
     sim_actuator.last_send_ms = now_ms;
@@ -232,12 +228,26 @@ void AP_Periph_FW::sim_update_actuator(uint8_t actuator_id)
             continue;
         }
         const SRV_Channel::Function function = SRV_Channel::Function(SRV_Channel::k_rcin1 + i);
+        if (!SRV_Channels::function_assigned(function)) {
+            // not our servo, another node may be reporting it
+            sim_actuator.mask &= ~(1U << i);
+            continue;
+        }
         uavcan_equipment_actuator_Status pkt {};
         pkt.actuator_id = i + 1;
         // assume 45 degree angle for simulation
         pkt.position = radians(SRV_Channels::get_output_norm(function) * 45);
-        pkt.force = 0;
-        pkt.speed = 0;
+        // Average angular velocity in rad/s. Start at rest on the first sample.
+        if (sim_actuator.sampled_mask & (1U << i)) {
+            pkt.speed = (pkt.position - sim_actuator.position_rad[i]) * 1000.0f / dt_ms;
+        }
+        sim_actuator.position_rad[i] = pkt.position;
+
+        // Torque required to drive a spring and viscous damper. This synthetic
+        // load affects telemetry only, leaving the aircraft physics unchanged.
+        constexpr float stiffness = 0.5f;  // N.m/rad
+        constexpr float damping = 0.05f;   // N.m/(rad/s)
+        pkt.force = stiffness * pkt.position + damping * pkt.speed;
         pkt.power_rating_pct = UAVCAN_EQUIPMENT_ACTUATOR_STATUS_POWER_RATING_PCT_UNKNOWN;
 
         uint8_t buffer[UAVCAN_EQUIPMENT_ACTUATOR_STATUS_MAX_SIZE];
@@ -249,6 +259,7 @@ void AP_Periph_FW::sim_update_actuator(uint8_t actuator_id)
                          &buffer[0],
                          total_size);
     }
+    sim_actuator.sampled_mask = sim_actuator.mask;
 }
 #endif // AP_SIM_ENABLED
 
