@@ -9,10 +9,10 @@
 // @LoggerMessage: CSRV
 // @Description: Servo feedback data
 // @Field: TimeUS: Time since system startup
-// @Field: Id: Servo number this data relates to
+// @Field: Id: Servo output number, starting at 1
 // @Field: Pos: Current servo position
 // @Field: Force: Force being applied
-// @Field: Speed: Current servo movement speed
+// @Field: Speed: Servo angular velocity in degrees per second
 // @Field: Pow: Amount of rated power being applied
 // @Field: PosCmd: commanded servo position
 // @Field: V: Voltage

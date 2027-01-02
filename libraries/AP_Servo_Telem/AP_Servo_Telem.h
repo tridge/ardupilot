@@ -62,14 +62,14 @@ public:
     // update at 10Hz to log telemetry
     void update();
 
-    // record an update to the telemetry data together with timestamp
-    // callback to update the data in the frontend, should be called by the driver when new data is available
+    // Drivers call this to record new telemetry and its timestamp.
+    // servo_index is zero-based. Index 0 corresponds to output 1 and CSRV.Id 1.
     void update_telem_data(const uint8_t servo_index, const TelemetryData& new_data);
 
-    // Fill in telem structure if telem is available, return false if not
+    // Get telemetry for the zero-based servo_index. Return false if unavailable.
     bool get_telem(const uint8_t servo_index, TelemetryData& telem) const volatile;
 
-    // return true if a servo with specific node id is currently sending servo telemetry data
+    // Return true if the servo at the zero-based servo_index has ever sent telemetry.
     bool is_active(const uint8_t servo_index) const volatile;
 
 private:
