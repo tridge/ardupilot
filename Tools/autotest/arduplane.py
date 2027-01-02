@@ -15766,9 +15766,9 @@ return update, 200
                 raise NotAchievedException("Did not see chan1 and chan9 as close-to-0")
             if m.get_type() != 'CSRV':
                 continue
-            if m.Id == 0 and abs(m.Pos) < 3:
+            if m.Id == 1 and abs(m.Pos) < 3:
                 chan1_good = True
-            elif m.Id == 8 and abs(m.Pos) < 3:
+            elif m.Id == 9 and abs(m.Pos) < 3:
                 chan9_good = True
 
         while True:
@@ -15786,7 +15786,7 @@ return update, 200
                 raise NotAchievedException("Did not see chan9 deflection")
             if m.get_type() != 'CSRV':
                 continue
-            if m.Id != 8:
+            if m.Id != 9:
                 continue
             if m.Pos < 20:
                 continue
@@ -15826,7 +15826,7 @@ return update, 200
                 raise NotAchievedException("Did not see csrv Pos/PosCmd discrepancy")
             if m.get_type() != 'CSRV':
                 continue
-            if m.Id != 0:
+            if m.Id != 1:
                 continue
             delta = abs(m.Pos - m.PosCmd)
             if delta <= 20:
