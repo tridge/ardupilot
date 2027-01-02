@@ -4433,6 +4433,57 @@ class AutoTestQuadPlane(vehicle_test_suite.TestSuite):
                                       (field, instance, value, ref))
                         break
 
+    def CANServoTelem(self):
+        '''check servo telemetry from a CAN periph'''
+        self.set_parameters({
+            "CAN_P1_DRIVER": 1,
+            # CSRV is rate limited otherwise
+            "LOG_DARM_RATEMAX": 0,
+            "LOG_FILE_RATEMAX": 0,
+        })
+        self.restart_SITL_frame('quadplane-can', customisations=[])
+        # the periph has actuators 1 to 4 mapped to outputs, but not 5
+        self.set_parameter("CAN_D1_UC_SRV_BM", 0x1F)
+        # the GPS is on the periph
+        self.wait_gps_fix_type_gte(3)
+
+        self.change_mode('MANUAL')
+        for _ in range(8):
+            for pwm in 1100, 1900:
+                self.set_rc(2, pwm)
+                self.delay_sim_time(1, reason="elevator servo to move")
+        self.set_rc(2, 1500)
+
+        self.progress("Checking CSRV speed against change in position")
+        dfreader = self.dfreader_for_current_onboard_log()
+        seen = set()
+        ratios = []
+        last = None
+        while True:
+            m = dfreader.recv_match(type='CSRV')
+            if m is None:
+                break
+            seen.add(m.Id)
+            # not servo 1, the periph's battery circuit status updates that too
+            if m.Id != 2:
+                continue
+            if last is not None and abs(m.Pos - last.Pos) > 20:
+                speed = (m.Pos - last.Pos) * 1.0e6 / (m.TimeUS - last.TimeUS)
+                ratios.append(m.Speed / speed)
+            elif last is not None and m.Pos == last.Pos and abs(m.Speed) > 5:
+                raise NotAchievedException(f"Stationary servo has speed ({m})")
+            last = m
+
+        if seen != {1, 2, 3, 4}:
+            raise NotAchievedException(f"Unexpected CSRV IDs {seen}")
+        if len(ratios) < 8:
+            raise NotAchievedException(f"Only saw {len(ratios)} servo movements")
+        # the log and the periph sample at different times, so use the median
+        ratio = numpy.median(ratios)
+        self.progress(f"{len(ratios)} movements, median speed ratio {ratio:.2f}")
+        if not 0.5 < ratio < 2:
+            raise NotAchievedException(f"Bad CSRV speed ({ratio=:.3f})")
+
     def RTLPauseTime(self):
         '''test Q_RTL_PAUSE_TIME - pause above landing point before descent'''
 
@@ -5444,6 +5495,7 @@ class AutoTestQuadPlane(vehicle_test_suite.TestSuite):
             self.FenceRelativeToTerrainMinAlt,
             # anomalous: ~9 minutes on CI against ~20s on a desktop; to be investigated
             self.CircuitStatusScript,
+            self.CANServoTelem,
         ])
         return ret
 
